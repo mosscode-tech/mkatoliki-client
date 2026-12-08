@@ -3,8 +3,21 @@ import { money } from "../utils/formatters";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "https://api.mkatoliki.co.ke/api";
+   //"http://localhost:8080/api";
 const WHATSAPP_NUMBER = import.meta.env.VITE_WHATSAPP_NUMBER || "254105380740";
 const ADMIN_PATHS = ["/adminmoscode", "/moscodeadmin"];
+
+export function getUnitPrice(item, quantity = 1) {
+  const retailPrice = Number(item?.price ?? 0);
+  const wholesalePrice = Number(item?.wholesalePrice ?? 0);
+  const minQty = Number(item?.wholesaleMinQty ?? 12);
+
+  if (Number(quantity) > minQty && wholesalePrice > 0) {
+    return wholesalePrice;
+  }
+
+  return retailPrice;
+}
 
 function getViewFromLocation() {
   const params = new URLSearchParams(window.location.search);
@@ -54,8 +67,8 @@ export function useShop() {
         categoryResponse.json(),
       ]);
 
-      setProducts(productData);
-      setCategories(categoryData);
+      setProducts(Array.isArray(productData) ? productData : []);
+      setCategories(Array.isArray(categoryData) ? categoryData : []);
     } catch (error) {
       setProducts([]);
       setCategories([]);
@@ -72,7 +85,7 @@ export function useShop() {
     if (products.length > 0 && filters.maxPrice === Number.MAX_SAFE_INTEGER) {
       setFilters((current) => ({
         ...current,
-        maxPrice: Math.max(...products.map((p) => p.price)),
+        maxPrice: Math.max(...products.map((p) => Number(p.price) || 0)),
       }));
     }
   }, [products, filters.maxPrice]);
@@ -103,59 +116,59 @@ export function useShop() {
     }
   }, [session]);
 
-  // Derived filtered & sorted array
- // Filtered catalogue
-const filteredProducts = useMemo(() => {
-  const term = filters.search.toLowerCase();
+  // Filtered catalogue
+  const filteredProducts = useMemo(() => {
+    const term = filters.search.toLowerCase();
 
-  return products
-    .filter((product) => {
-      const matchesSearch = [
-        product.name,
-        product.description,
-        product.brand,
-        ...(product.tags || []),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(term);
+    return products
+      .filter((product) => {
+        const variantSkus = (product.variants || []).map((v) => v.sku || "");
+        const matchesSearch = [
+          product.name,
+          product.description,
+          product.sku,
+          ...variantSkus,
+          ...(product.tags || []),
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(term);
 
-      const productCategories =
-        product.categoryIds?.map((c) => c.toLowerCase()) || [];
+        const productCategories =
+          product.categoryIds?.map((c) => String(c).toLowerCase()) || [];
 
-      const matchesCategory =
-        filters.category === "all" ||
-        productCategories.includes(filters.category.toLowerCase());
+        const matchesCategory =
+          filters.category === "all" ||
+          productCategories.includes(filters.category.toLowerCase());
 
-      return (
-        matchesSearch &&
-        matchesCategory &&
-        product.price <= Number(filters.maxPrice) &&
-        (!filters.available || product.available)
-      );
-    })
-    .sort((a, b) => {
-      if (filters.sort === "price-asc") return a.price - b.price;
-      if (filters.sort === "price-desc") return b.price - a.price;
-      if (filters.sort === "newest") {
-        return new Date(b.createdAt) - new Date(a.createdAt);
-      }
+        return (
+          matchesSearch &&
+          matchesCategory &&
+          Number(product.price) <= Number(filters.maxPrice) &&
+          (!filters.available || product.available)
+        );
+      })
+      .sort((a, b) => {
+        if (filters.sort === "price-asc") return Number(a.price) - Number(b.price);
+        if (filters.sort === "price-desc") return Number(b.price) - Number(a.price);
+        if (filters.sort === "newest") {
+          return new Date(b.createdAt) - new Date(a.createdAt);
+        }
 
-      return (b.popularity || 0) - (a.popularity || 0);
-    });
-}, [products, filters]);   
+        return (b.popularity || 0) - (a.popularity || 0);
+      });
+  }, [products, filters]);
 
-const wishlistProducts = useMemo(() => {
-  return products.filter((product) =>
-    wishlist.includes(product._id)
-  );
-}, [products, wishlist]);
+  const wishlistProducts = useMemo(() => {
+    return products.filter((product) => wishlist.includes(product._id));
+  }, [products, wishlist]);
 
-  // Memoized Cart Calculations
+  // Memoized Cart Calculations (wholesale applies when quantity > wholesaleMinQty, default 12)
   const { cartTotal, cartCount } = useMemo(() => {
     return cart.reduce(
       (acc, item) => {
-        acc.cartTotal += item.price * item.quantity;
+        const unitPrice = getUnitPrice(item, item.quantity);
+        acc.cartTotal += unitPrice * item.quantity;
         acc.cartCount += item.quantity;
         return acc;
       },
@@ -165,8 +178,14 @@ const wishlistProducts = useMemo(() => {
 
   // Actions
   function addToCart(product, variant = product.variants?.[0]) {
-    const productId = product._id; // Fallback safety catch
-    const lineKey = `${productId}-${variant?.sku || "default"}`;
+    const productId = product._id;
+    const sku = variant?.sku || product.sku || "";
+    const lineKey = `${productId}-${sku || "default"}`;
+    const retailPrice = Number(variant?.price ?? product.price ?? 0);
+    const wholesalePrice = Number(
+      variant?.wholesalePrice ?? product.wholesalePrice ?? 0,
+    );
+    const wholesaleMinQty = Number(product.wholesaleMinQty ?? 12);
 
     setCart((items) => {
       const existing = items.find((item) => item.lineKey === lineKey);
@@ -182,11 +201,14 @@ const wishlistProducts = useMemo(() => {
         {
           lineKey,
           productId,
-          variantSku: variant?.sku,
-          variantName: variant?.name,
+          sku,
+          variantSku: variant?.sku || "",
+          variantName: variant?.name || "",
           name: product.name,
           image: product.images?.[0],
-          price: variant?.price || product.price,
+          price: retailPrice,
+          wholesalePrice,
+          wholesaleMinQty,
           quantity: 1,
         },
       ];
@@ -197,7 +219,7 @@ const wishlistProducts = useMemo(() => {
     setCart((items) =>
       items.map((item) =>
         item.lineKey === lineKey
-          ? { ...item, quantity: Math.max(1, quantity) }
+          ? { ...item, quantity: Math.max(1, Number(quantity) || 1) }
           : item,
       ),
     );
@@ -219,22 +241,25 @@ const wishlistProducts = useMemo(() => {
     setSession(null);
     setView("shop");
     window.history.pushState(null, "", "/");
-    // Dispatch fake popstate so components tracking window.location update reactively
     window.dispatchEvent(new Event("popstate"));
   }
 
   async function checkout() {
     if (!cart.length) return;
 
-    const orderItems = cart.map(
-      ({ productId, variantSku, name, price, quantity }) => ({
-        productId,
-        variantSku,
-        name,
-        price,
-        quantity,
-      }),
-    );
+    const orderItems = cart.map((item) => {
+      const unitPrice = getUnitPrice(item, item.quantity);
+      return {
+        productId: item.productId,
+        sku: item.sku || item.variantSku || "",
+        variantSku: item.variantSku,
+        name: item.name,
+        price: unitPrice,
+        retailPrice: Number(item.price),
+        wholesalePrice: Number(item.wholesalePrice || 0),
+        quantity: item.quantity,
+      };
+    });
 
     let reference = `MK-${Date.now()}`;
     try {
@@ -255,10 +280,15 @@ const wishlistProducts = useMemo(() => {
       reference = `MK-OFFLINE-${Date.now()}`;
     }
 
-    const lines = cart.map(
-      (item) =>
-        `- ${item.quantity} x ${item.name}${item.variantName ? ` (${item.variantName})` : ""}: ${money(item.price * item.quantity)}`,
-    );
+    const lines = cart.map((item) => {
+      const unitPrice = getUnitPrice(item, item.quantity);
+      const isWholesale =
+        Number(item.quantity) > Number(item.wholesaleMinQty ?? 12) &&
+        Number(item.wholesalePrice) > 0;
+      const skuTag = item.sku || item.variantSku ? ` [${item.sku || item.variantSku}]` : "";
+      const tierTag = isWholesale ? " (Wholesale)" : "";
+      return `- ${item.quantity} x ${item.name}${skuTag}${item.variantName ? ` (${item.variantName})` : ""}${tierTag}: ${money(unitPrice * item.quantity)}`;
+    });
 
     const text = [
       "Hello mkatoliki, I would like to place this order:",

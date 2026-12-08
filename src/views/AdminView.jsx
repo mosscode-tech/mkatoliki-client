@@ -1,78 +1,131 @@
-import React, { useState, useEffect } from "react";
-import { Edit3, Save, ShieldCheck, X, Plus, Trash2, LogOut } from "lucide-react";
-import { money } from "../utils/formatters";
+import React, { useState, useEffect, useMemo } from "react";
+import { ShieldCheck, LogOut } from "lucide-react";
 import LoginPanel from "../components/LoginPanel";
+import AdminMetrics from "../components/admin/AdminMetrics";
+import AdminProductList from "../components/admin/AdminProductList";
+import ProductFormModal from "../components/admin/ProductFormModal";
+import { isSessionExpired, triggerLogout } from "../utils/adminAuth";
 
 export default function AdminView({
   products,
+  categories = [],
   session,
   setSession,
   refreshProducts,
+  refreshCategories,
   apiUrl,
   logout,
 }) {
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [message, setMessage] = useState("");
+  const [customCategories, setCustomCategories] = useState([]);
+
+  function handleTriggerLogout() {
+    triggerLogout({ logout, setSession });
+  }
 
   useEffect(() => {
-    if (session && session.token) {
-      try {
-        const base64Url = session.token.split(".")[1];
-        const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-        const payload = JSON.parse(window.atob(base64));
-        if (payload.exp && Date.now() >= payload.exp * 1000) {
-          alert("Your session has expired. Logging out automatically.");
-          handleTriggerLogout();
-        }
-      } catch (e) {
-        handleTriggerLogout();
-      }
+    if (isSessionExpired(session)) {
+      alert("Your session has expired. Logging out automatically.");
+      handleTriggerLogout();
     }
   }, [session]);
 
-  function handleTriggerLogout() {
-    if (typeof logout === "function") {
-      logout();
-    } else {
-      setSession(null);
-      window.history.pushState(null, "", "/");
-    }
-  }
+  const availableCategories = useMemo(() => {
+    const map = new Map();
+
+    categories.forEach((cat) => {
+      if (typeof cat === "string") {
+        map.set(cat.toLowerCase(), { id: cat, label: cat });
+      } else if (cat) {
+        const id = cat.slug || cat._id || cat.id || cat.name;
+        const label = cat.name || cat.title || id;
+        if (id) map.set(String(id).toLowerCase(), { id: String(id), label });
+      }
+    });
+
+    products.forEach((p) => {
+      (p.categoryIds || []).forEach((id) => {
+        if (id && !map.has(String(id).toLowerCase())) {
+          map.set(String(id).toLowerCase(), { id: String(id), label: String(id) });
+        }
+      });
+    });
+
+    customCategories.forEach((id) => {
+      if (id && !map.has(id.toLowerCase())) {
+        map.set(id.toLowerCase(), { id, label: id });
+      }
+    });
+
+    return Array.from(map.values());
+  }, [categories, products, customCategories]);
 
   if (!session)
     return (
-      <section className="admin-view">
+      <section className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-6">
         <LoginPanel setSession={setSession} apiUrl={apiUrl} />
       </section>
     );
 
   if (session.user.role !== "admin")
     return (
-      <section className="admin-view">
-        <div className="empty">
-          <h1>Admin access only</h1>
-          <p>Your account can shop normally, but it cannot manage products.</p>
+      <section className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-6">
+        <div className="rounded-xl border border-gray-200 bg-white p-6 text-center shadow-sm">
+          <h1 className="text-xl font-bold text-gray-900">Admin access only</h1>
+          <p className="mt-2 text-sm text-gray-600">
+            Your account can shop normally, but it cannot manage products.
+          </p>
         </div>
       </section>
     );
 
-  // ✅ Updated default schema blueprint structure mapping initial state parameters
   function initNewProduct() {
     setEditing({
       name: "",
-      brand: "Ave Gifts",
+      sku: "",
       description: "",
       price: "",
+      wholesalePrice: "",
+      wholesaleMinQty: 12,
       available: true,
       categoryIds: [],
       tags: [],
       variants: [],
       attributes: { material: "" },
-      images: [], 
-      rawImageFile: null, 
-      isNew: true, 
+      images: [],
+      rawImageFile: null,
+      isNew: true,
     });
+  }
+
+  function openEditModal(product) {
+    setEditing({
+      ...product,
+      sku: product.sku || "",
+      wholesalePrice:
+        product.wholesalePrice === null || product.wholesalePrice === undefined
+          ? ""
+          : product.wholesalePrice,
+      wholesaleMinQty: product.wholesaleMinQty ?? 12,
+      categoryIds: Array.isArray(product.categoryIds)
+        ? product.categoryIds
+        : product.categoryIds
+        ? [product.categoryIds]
+        : [],
+      isNew: false,
+      rawImageFile: null,
+    });
+  }
+
+  function handleAddCustomCategory(trimmed) {
+    setCustomCategories((prev) =>
+      prev.some((c) => c.toLowerCase() === trimmed.toLowerCase())
+        ? prev
+        : [...prev, trimmed]
+    );
   }
 
   async function saveProduct(event) {
@@ -83,33 +136,48 @@ export default function AdminView({
     try {
       const targetIdentifier = editing._id || editing.id || editing.slug;
       const endpoint = editing.isNew
-        ? apiUrl + "/admin/fucktheadmin/products"
-        : apiUrl + "/admin/fucktheadmin/products/" + encodeURIComponent(targetIdentifier);
+        ? `${apiUrl}/admin/fucktheadmin/products`
+        : `${apiUrl}/admin/fucktheadmin/products/${encodeURIComponent(targetIdentifier)}`;
 
       const method = editing.isNew ? "POST" : "PATCH";
-      let config = {
-        method: method,
-        headers: { Authorization: "Bearer " + session.token },
+      const config = {
+        method,
+        headers: { Authorization: `Bearer ${session.token}` },
       };
 
-      // Clean structured array parameters before transmission package processing
-      const processedCategories = Array.isArray(editing.categoryIds) 
-        ? editing.categoryIds 
-        : editing.categoryIds.split(",").map(c => c.trim()).filter(Boolean);
-        
-      const processedTags = Array.isArray(editing.tags) 
-        ? editing.tags 
-        : editing.tags.split(",").map(t => t.trim()).filter(Boolean);
+      const processedCategories = Array.isArray(editing.categoryIds)
+        ? editing.categoryIds
+        : String(editing.categoryIds || "")
+            .split(",")
+            .map((c) => c.trim())
+            .filter(Boolean);
+
+      const processedTags = Array.isArray(editing.tags)
+        ? editing.tags
+        : String(editing.tags || "")
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean);
+
+      const cleanSku = String(editing.sku || "").trim();
+      const wholesaleValue =
+        editing.wholesalePrice === "" || editing.wholesalePrice == null
+          ? null
+          : Number(editing.wholesalePrice);
+      const minQtyValue = Number(editing.wholesaleMinQty) || 12;
 
       if (editing.isNew || editing.rawImageFile) {
         const formData = new FormData();
         formData.append("name", editing.name);
-        formData.append("brand", editing.brand);
+        formData.append("sku", cleanSku);
         formData.append("price", Number(editing.price));
+        formData.append(
+          "wholesalePrice",
+          wholesaleValue === null ? "" : String(wholesaleValue)
+        );
+        formData.append("wholesaleMinQty", String(minQtyValue));
         formData.append("description", editing.description.trim());
         formData.append("available", Boolean(editing.available));
-        
-        // Arrays and Objects must be appended as JSON strings when using multipart Form-Data
         formData.append("categoryIds", JSON.stringify(processedCategories));
         formData.append("tags", JSON.stringify(processedTags));
         formData.append("variants", JSON.stringify(editing.variants || []));
@@ -120,24 +188,25 @@ export default function AdminView({
         }
         config.body = formData;
       } else {
-        const payload = {
+        config.headers["Content-Type"] = "application/json";
+        config.body = JSON.stringify({
           name: editing.name,
-          brand: editing.brand,
+          sku: cleanSku,
           price: Number(editing.price),
+          wholesalePrice: wholesaleValue,
+          wholesaleMinQty: minQtyValue,
           description: editing.description.trim(),
           available: Boolean(editing.available),
           categoryIds: processedCategories,
           tags: processedTags,
           variants: editing.variants || [],
           attributes: editing.attributes || {},
-          images: editing.images
-        };
-        config.headers["Content-Type"] = "application/json";
-        config.body = JSON.stringify(payload);
+          images: editing.images,
+        });
       }
 
       const response = await fetch(endpoint, config);
-      
+
       if (response.status === 401) {
         setEditing(null);
         setSaving(false);
@@ -151,7 +220,12 @@ export default function AdminView({
 
       setMessage(data.message || "Product saved successfully");
       setEditing(null);
-      refreshProducts();
+      setCustomCategories([]);
+      if (typeof refreshCategories === "function") {
+        await Promise.all([refreshProducts(), refreshCategories()]);
+      } else {
+        refreshProducts();
+      }
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -159,125 +233,106 @@ export default function AdminView({
     }
   }
 
-  // Helper method for managing array item injection structures for multi-variants
-  function addVariantRow() {
-    const currentVariants = editing.variants || [];
-    setEditing({
-      ...editing,
-      variants: [...currentVariants, { sku: "", name: "", stock: 0 }]
-    });
-  }
+  async function handleDelete(product) {
+    const productKey = product._id || product.id || product.slug;
+    if (!productKey) return;
 
-  function updateVariantField(index, key, val) {
-    const currentVariants = [...(editing.variants || [])];
-    currentVariants[index] = { 
-      ...currentVariants[index], 
-      [key]: key === "stock" ? Number(val) : val 
-    };
-    setEditing({ ...editing, variants: currentVariants });
-  }
+    const confirmed = window.confirm(
+      `Delete "${product.name}"? This cannot be undone.`
+    );
+    if (!confirmed) return;
 
-  function removeVariantRow(index) {
-    setEditing({
-      ...editing,
-      variants: (editing.variants || []).filter((_, i) => i !== index)
-    });
-  }
+    setDeletingId(productKey);
+    setMessage("");
 
-  // ... (Keep existing handleDelete loop as is)
+    try {
+      const response = await fetch(
+        `${apiUrl}/admin/fucktheadmin/products/${encodeURIComponent(productKey)}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${session.token}` },
+        }
+      );
+
+      if (response.status === 401) {
+        alert("Your session has expired or is invalid. Redirecting to login...");
+        handleTriggerLogout();
+        return;
+      }
+
+      let data = {};
+      try {
+        data = await response.json();
+      } catch (_) {
+        // Ignore empty response body on 204 No Content
+      }
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not delete product");
+      }
+
+      if (
+        editing &&
+        (editing._id || editing.id || editing.slug) === productKey
+      ) {
+        setEditing(null);
+      }
+
+      setMessage(data.message || `Deleted "${product.name}".`);
+      refreshProducts();
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   return (
-    <section className="admin-view">
-      <div className="admin-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", flex: 1 }}>
-          <ShieldCheck size={26} />
-          <div>
-            <h1>Admin Dashboard</h1>
-            <p>Signed in as {session.user.email}.</p>
+    <section className="mx-auto w-full max-w-6xl overflow-x-hidden px-3 py-4 sm:px-6 sm:py-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3 sm:items-center">
+          <ShieldCheck className="mt-0.5 h-7 w-7 shrink-0 text-gray-800 sm:mt-0" />
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">
+              Admin Dashboard
+            </h1>
+            <p className="truncate text-xs text-gray-500 sm:text-sm">
+              Signed in as {session.user.email}.
+            </p>
           </div>
         </div>
-        <button onClick={handleTriggerLogout} style={{ display: "flex", alignItems: "center", gap: "6px", backgroundColor: "#374151", color: "white", border: "none", borderRadius: "6px", padding: "8px 16px", cursor: "pointer" }}>
-          <LogOut size={16} /> Log Out
+        <button
+          type="button"
+          onClick={handleTriggerLogout}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gray-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-gray-700 sm:w-auto"
+        >
+          <LogOut className="h-4 w-4" /> Log Out
         </button>
       </div>
 
-      {/* Metrics Section */}
-      <div className="metrics">
-        <article><span>Products</span><strong>{products.length}</strong></article>
-        <article><span>Available</span><strong>{products.filter((p) => p.available).length}</strong></article>
-        <article><span>Highest price</span><strong>{money(Math.max(0, ...products.map((p) => p.price)))}</strong></article>
-        <article onClick={initNewProduct} style={{ cursor: "pointer", border: "2px dashed #ccc", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
-          <Plus size={20} style={{ marginBottom: "4px" }} /><strong>Add New</strong>
-        </article>
-      </div>
+      <AdminMetrics products={products} onAddNew={initNewProduct} />
 
-      {message && <p className="status-message">{message}</p>}
-
-      {/* Admin Table Product Loop Listing */}
-      <div className="admin-table">
-        {products.map((product) => (
-          <div key={product._id || product.id || product.slug} style={{ display: "flex", alignItems: "center", gap: "12px", padding: "8px 0", borderBottom: "1px solid #eee" }}>
-            <span style={{ flex: 1 }}><strong>[{product.brand || "No Brand"}]</strong> {product.name}</span>
-            <span>{money(product.price)}</span>
-            <span style={{ color: product.available ? "green" : "red" }}>{product.available ? "In stock" : "Unavailable"}</span>
-            <button onClick={() => setEditing({ ...product, isNew: false, rawImageFile: null })}>
-              <Edit3 size={16} /> Edit
-            </button>
-            {/* Delete button component layout omitted for brief code scannability visualization */}
-          </div>
-        ))}
-      </div>
-
-      {/* Editing / Creation Modal Context Workspace Layout Window */}
-      {editing && (
-        <div className="dialog-backdrop" role="presentation" onClick={() => setEditing(null)}>
-          <form className="edit-dialog" onSubmit={saveProduct} onClick={(e) => e.stopPropagation()} style={{ maxHeight: "90vh", overflowY: "auto", width: "500px", padding: "20px" }}>
-            <button className="close-button" type="button" onClick={() => setEditing(null)}><X size={18} /></button>
-            <h2>{editing.isNew ? "Add new product" : "Edit product"}</h2>
-            
-            <label>Name<input value={editing.name || ""} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required /></label>
-            <label>Brand<input value={editing.brand || ""} onChange={(e) => setEditing({ ...editing, brand: e.target.value })} required /></label>
-            <label>Price in Ksh<input type="number" min="0" value={editing.price || ""} onChange={(e) => setEditing({ ...editing, price: e.target.value })} required /></label>
-            <label>Description (Supports Markdown formatting structures)<textarea rows="6" value={editing.description || ""} onChange={(e) => setEditing({ ...editing, description: e.target.value })} required /></label>
-            
-            <label>Categories (Separate with commas)<input placeholder="e.g. rosaries, sacramentals" value={Array.isArray(editing.categoryIds) ? editing.categoryIds.join(", ") : editing.categoryIds} onChange={(e) => setEditing({ ...editing, categoryIds: e.target.value })} /></label>
-            <label>Tags (Separate with commas)<input placeholder="e.g. rosary, mary, prayer" value={Array.isArray(editing.tags) ? editing.tags.join(", ") : editing.tags} onChange={(e) => setEditing({ ...editing, tags: e.target.value })} /></label>
-            
-            <label>Material Attribute Material Field<input placeholder="e.g. Glass and alloy" value={editing.attributes?.material || ""} onChange={(e) => setEditing({ ...editing, attributes: { ...editing.attributes, material: e.target.value } })} /></label>
-
-            {/* Structured Sub-Form Segment Block Layer for Dynamic Product Variant Allocations */}
-            <fieldset style={{ border: "1px solid #ddd", borderRadius: "6px", padding: "12px", margin: "14px 0" }}>
-              <legend style={{ padding: "0 6px", fontSize: "13px", fontWeight: "bold" }}>Product Inventory Stock Variants</legend>
-              {(editing.variants || []).map((variant, index) => (
-                <div key={index} style={{ display: "flex", gap: "6px", marginBottom: "8px", alignItems: "center" }}>
-                  <input placeholder="SKU (e.g. ROS-BLU)" style={{ flex: 1 }} value={variant.sku || ""} onChange={(e) => updateVariantField(index, "sku", e.target.value)} required />
-                  <input placeholder="Name (e.g. Blue glass)" style={{ flex: 2 }} value={variant.name || ""} onChange={(e) => updateVariantField(index, "name", e.target.value)} required />
-                  <input type="number" placeholder="Stock" style={{ width: "70px" }} value={variant.stock ?? ""} onChange={(e) => updateVariantField(index, "stock", e.target.value)} required />
-                  <button type="button" onClick={() => removeVariantRow(index)} style={{ backgroundColor: "#ef4444", color: "white", padding: "4px" }}><Trash2 size={14} /></button>
-                </div>
-              ))}
-              <button type="button" onClick={addVariantRow} style={{ marginTop: "6px", fontSize: "12px", padding: "4px 8px", cursor: "pointer", display: "flex", alignItems: "center", gap: "2px" }}><Plus size={14} /> Add Variant Row Option</button>
-            </fieldset>
-
-            {/* Media Upload and Save controls remain standard mapping elements */}
-            <fieldset style={{ border: "1px solid #ddd", borderRadius: "6px", padding: "12px", margin: "12px 0" }}>
-              <legend style={{ padding: "0 6px", fontSize: "14px", fontWeight: "bold" }}>Product Presentation Image Block</legend>
-              <label style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <input type="file" accept="image/*" onChange={(e) => setEditing({ ...editing, rawImageFile: e.target.files[0] })} required={editing.isNew} />
-              </label>
-              {!editing.isNew && (
-                <label style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "8px" }}>
-                  Or Explicit Image Direct URL
-                  <input type="url" value={editing.images?.[0] || ""} onChange={(e) => setEditing({ ...editing, images: [e.target.value] })} />
-                </label>
-              )}
-            </fieldset>
-
-            <label className="check-row"><input type="checkbox" checked={editing.available} onChange={(e) => setEditing({ ...editing, available: e.target.checked })} /> Available to customers</label>
-            <button className="checkout" disabled={saving}><Save size={18} /> {saving ? "Saving..." : editing.isNew ? "Create product" : "Save product"}</button>
-          </form>
-        </div>
+      {message && (
+        <p className="mt-4 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-800">
+          {message}
+        </p>
       )}
+
+      <AdminProductList
+        products={products}
+        deletingId={deletingId}
+        onEdit={openEditModal}
+        onDelete={handleDelete}
+      />
+
+      <ProductFormModal
+        editing={editing}
+        setEditing={setEditing}
+        saving={saving}
+        availableCategories={availableCategories}
+        onAddCustomCategory={handleAddCustomCategory}
+        onSubmit={saveProduct}
+      />
     </section>
   );
 }

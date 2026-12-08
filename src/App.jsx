@@ -8,8 +8,8 @@ import ProductDialog from "./components/ProductDialog";
 import LoginDialog from "./components/LoginDialog";
 import Footer from "./components/Layout/Footer";
 
-// Pages — Notice the curly braces around ShopPage here:
-import ShopPage from "./views/ShopView"; // ✅ Clean default import
+// Pages
+import ShopPage from "./views/ShopView";
 import CartPage from "./views/CartView";
 import AdminPage from "./views/AdminView";
 import WishlistPage from "./views/WishlistView";
@@ -17,8 +17,8 @@ import "./styles.css";
 
 export default function App() {
   const shop = useShop();
+  const wishlistCount = shop.wishlistProducts.length;
 
-  // Unified Analytics Lifecycle
   useEffect(() => {
     initAnalytics();
   }, []);
@@ -33,6 +33,7 @@ export default function App() {
         view={shop.view}
         setView={shop.setView}
         cartCount={shop.cartCount}
+        wishlistCount={wishlistCount}
       />
 
       {shop.view === "shop" && (
@@ -65,9 +66,12 @@ export default function App() {
         (shop.session?.user?.role === "admin" ? (
           <AdminPage
             products={shop.products}
+            categories={shop.categories}
             session={shop.session}
             setSession={shop.setSession}
             refreshProducts={shop.loadCatalogue}
+            refreshCategories={shop.loadCatalogue}
+            logout={shop.logout}
             apiUrl={shop.API_URL}
           />
         ) : (
@@ -117,6 +121,7 @@ export default function App() {
           setView={shop.setView}
         />
       )}
+
       <Footer />
     </main>
   );

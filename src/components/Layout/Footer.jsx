@@ -8,6 +8,24 @@ import {
   MessageCircle,
 } from "lucide-react";
 
+function TikTokIcon({ size = 20 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5" />
+    </svg>
+  );
+}
+
 export default function Footer() {
   return (
     <footer className="site-footer">
@@ -39,7 +57,7 @@ export default function Footer() {
           </p>
 
           <p>
-            <Mail size={16} /> info@mkatoliki.co.ke
+            <Mail size={16} /> mkatoliki01@gmail.com
           </p>
 
           <p>
@@ -55,14 +73,16 @@ export default function Footer() {
               href="https://wa.me/254105380740"
               target="_blank"
               rel="noreferrer"
+              aria-label="WhatsApp"
             >
               <MessageCircle size={20} />
             </a>
 
             <a
-              href="https://facebook.com"
+              href="https://www.facebook.com/profile.php?id=61575071607472"
               target="_blank"
               rel="noreferrer"
+              aria-label="Facebook"
             >
               <Facebook size={20} />
             </a>
@@ -71,8 +91,18 @@ export default function Footer() {
               href="https://instagram.com"
               target="_blank"
               rel="noreferrer"
+              aria-label="Instagram"
             >
               <Instagram size={20} />
+            </a>
+
+            <a
+              href="https://www.tiktok.com/@mkatoliki4reel"
+              target="_blank"
+              rel="noreferrer"
+              aria-label="TikTok"
+            >
+              <TikTokIcon size={20} />
             </a>
           </div>
         </div>
