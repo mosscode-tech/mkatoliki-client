@@ -15,6 +15,38 @@ import AdminPage from "./views/AdminView";
 import WishlistPage from "./views/WishlistView";
 import "./styles.css";
 
+function AdminPortalGate({ apiUrl, setSession, setView }) {
+  return (
+    <div
+      className="admin-login-wrapper"
+      style={{
+        maxWidth: "400px",
+        margin: "4rem auto",
+        padding: "0 1rem",
+      }}
+    >
+      <h2 style={{ marginBottom: "0.5rem" }}>Admin Portal</h2>
+      <p style={{ color: "#666", marginBottom: "2rem" }}>
+        Authorized access only.
+      </p>
+      <LoginDialog
+        onClose={() => {
+          setView("shop");
+          window.history.pushState(null, "", "/");
+        }}
+        apiUrl={apiUrl}
+        onLogin={(nextSession) => {
+          if (nextSession?.user?.role === "admin") {
+            setSession(nextSession);
+          } else {
+            alert("Access Denied: Admin role required.");
+          }
+        }}
+      />
+    </div>
+  );
+}
+
 export default function App() {
   const shop = useShop();
   const wishlistCount = shop.wishlistProducts.length;
@@ -26,6 +58,8 @@ export default function App() {
   useEffect(() => {
     trackPageView();
   }, [shop.view]);
+
+  const goToShop = () => shop.setView("shop");
 
   return (
     <main>
@@ -75,33 +109,11 @@ export default function App() {
             apiUrl={shop.API_URL}
           />
         ) : (
-          <div
-            className="admin-login-wrapper"
-            style={{
-              maxWidth: "400px",
-              margin: "4rem auto",
-              padding: "0 1rem",
-            }}
-          >
-            <h2 style={{ marginBottom: "0.5rem" }}>Admin Portal</h2>
-            <p style={{ color: "#666", marginBottom: "2rem" }}>
-              Authorized access only.
-            </p>
-            <LoginDialog
-              onClose={() => {
-                shop.setView("shop");
-                window.history.pushState(null, "", "/");
-              }}
-              apiUrl={shop.API_URL}
-              onLogin={(nextSession) => {
-                if (nextSession?.user?.role === "admin") {
-                  shop.setSession(nextSession);
-                } else {
-                  alert("Access Denied: Admin role required.");
-                }
-              }}
-            />
-          </div>
+          <AdminPortalGate
+            apiUrl={shop.API_URL}
+            setSession={shop.setSession}
+            setView={shop.setView}
+          />
         ))}
 
       {shop.activeProduct && (
@@ -119,6 +131,7 @@ export default function App() {
           toggleWishlist={shop.toggleWishlist}
           setActiveProduct={shop.setActiveProduct}
           setView={shop.setView}
+          onBackToCatalogue={goToShop}
         />
       )}
 

@@ -3,6 +3,7 @@ import ShopHero from "../components/shop/ShopHero";
 import CatalogueToolbar from "../components/shop/CatalogueToolbar";
 import CategoryStrip from "../components/shop/CategoryStrip";
 import ProductGrid from "../components/shop/ProductGrid";
+import BackToTopButton from "../components/admin/BackToTopButton";
 
 export default function ShopView({
   categories,
@@ -48,6 +49,8 @@ export default function ShopView({
         onAddToCart={addToCart}
         onToggleWishlist={toggleWishlist}
       />
+
+      <BackToTopButton threshold={400} />
     </div>
   );
 }

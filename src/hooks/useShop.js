@@ -2,8 +2,9 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { money } from "../utils/formatters";
 
 const API_URL =
-  import.meta.env.VITE_API_URL || "https://api.mkatoliki.co.ke/api";
-   //"http://localhost:8080/api";
+import.meta.env.VITE_API_URL || 
+"https://api.mkatoliki.co.ke/api";
+//"http://localhost:8080/api";
 const WHATSAPP_NUMBER = import.meta.env.VITE_WHATSAPP_NUMBER || "254105380740";
 const ADMIN_PATHS = ["/adminmoscode", "/moscodeadmin"];
 
