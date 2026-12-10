@@ -72,6 +72,7 @@ export default function App() {
 
       {shop.view === "shop" && (
         <ShopPage
+          cart={shop.cart}
           categories={shop.categories}
           filters={shop.filters}
           filteredProducts={shop.filteredProducts}

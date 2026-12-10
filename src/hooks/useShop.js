@@ -4,7 +4,7 @@ import { money } from "../utils/formatters";
 const API_URL =
 import.meta.env.VITE_API_URL || 
 "https://api.mkatoliki.co.ke/api";
-//"http://localhost:8080/api";
+// "http://localhost:8080/api";
 const WHATSAPP_NUMBER = import.meta.env.VITE_WHATSAPP_NUMBER || "254105380740";
 const ADMIN_PATHS = ["/adminmoscode", "/moscodeadmin"];
 
@@ -216,12 +216,16 @@ export function useShop() {
     });
   }
 
-  function updateQuantity(lineKey, quantity) {
+function updateQuantity(lineKey, quantity) {
+    const nextQty = Number(quantity);
+    if (!Number.isFinite(nextQty) || nextQty <= 0) {
+      removeFromCart(lineKey);
+      return;
+    }
+
     setCart((items) =>
       items.map((item) =>
-        item.lineKey === lineKey
-          ? { ...item, quantity: Math.max(1, Number(quantity) || 1) }
-          : item,
+        item.lineKey === lineKey ? { ...item, quantity: nextQty } : item,
       ),
     );
   }

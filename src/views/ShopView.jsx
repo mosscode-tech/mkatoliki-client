@@ -4,8 +4,10 @@ import CatalogueToolbar from "../components/shop/CatalogueToolbar";
 import CategoryStrip from "../components/shop/CategoryStrip";
 import ProductGrid from "../components/shop/ProductGrid";
 import BackToTopButton from "../components/admin/BackToTopButton";
+import FloatingCartButton from "../components/shop/FloatingCartButton";
 
 export default function ShopView({
+  cart = [], // <-- Add cart prop here
   categories,
   filters,
   filteredProducts,
@@ -48,6 +50,11 @@ export default function ShopView({
         onSelectProduct={setActiveProduct}
         onAddToCart={addToCart}
         onToggleWishlist={toggleWishlist}
+      />
+
+      <FloatingCartButton
+        cart={cart}
+        onOpenCart={() => setView("cart")}
       />
 
       <BackToTopButton threshold={400} />
