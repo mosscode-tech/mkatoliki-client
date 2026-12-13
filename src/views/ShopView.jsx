@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect } from "react";
+import { useSearchParams } from "react-router";
 import ShopHero from "../components/shop/ShopHero";
 import CatalogueToolbar from "../components/shop/CatalogueToolbar";
 import CategoryStrip from "../components/shop/CategoryStrip";
@@ -7,7 +8,7 @@ import BackToTopButton from "../components/admin/BackToTopButton";
 import FloatingCartButton from "../components/shop/FloatingCartButton";
 
 export default function ShopView({
-  cart = [], // <-- Add cart prop here
+  cart = [],
   categories,
   filters,
   filteredProducts,
@@ -19,6 +20,38 @@ export default function ShopView({
   addToCart,
   setView,
 }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const handleSelectProduct = (product) => {
+    setActiveProduct(product);
+
+    const nextParams = new URLSearchParams(searchParams);
+    if (product) {
+      nextParams.set("product", String(product.slug || product.id));
+    } else {
+      nextParams.delete("product");
+    }
+    setSearchParams(nextParams);
+  };
+
+  useEffect(() => {
+    const productParam = searchParams.get("product");
+
+    if (!productParam) {
+      setActiveProduct(null);
+      return;
+    }
+
+    if (filteredProducts.length > 0) {
+      const matched = filteredProducts.find(
+        (p) => String(p.slug || p.id) === productParam
+      );
+      if (matched) {
+        setActiveProduct(matched);
+      }
+    }
+  }, [searchParams, filteredProducts, setActiveProduct]);
+
   return (
     <div className="mx-auto w-full max-w-7xl px-3 pb-12 sm:px-6">
       <ShopHero
@@ -47,7 +80,7 @@ export default function ShopView({
         loading={loading}
         products={filteredProducts}
         wishlist={wishlist}
-        onSelectProduct={setActiveProduct}
+        onSelectProduct={handleSelectProduct}
         onAddToCart={addToCart}
         onToggleWishlist={toggleWishlist}
       />

@@ -19,6 +19,7 @@
     "react-dom": "^19.0.0",
     "react-ga4": "^3.0.1",
     "react-markdown": "^10.1.0",
+    "react-router": "^8.5.4",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {

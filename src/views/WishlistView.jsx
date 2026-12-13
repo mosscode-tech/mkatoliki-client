@@ -1,12 +1,13 @@
 import React from "react";
+import { Link } from "react-router";
 import { Heart, Plus, ArrowLeft } from "lucide-react";
 import { money } from "../utils/formatters";
+import { getProductUrlParam } from "../hooks/useShop";
 
 export default function WishlistView({
   wishlistProducts,
   addToCart,
   toggleWishlist,
-  setActiveProduct,
   onBackToCatalogue,
 }) {
   if (!wishlistProducts.length) {
@@ -44,32 +45,33 @@ export default function WishlistView({
       <section className="product-grid">
         {wishlistProducts.map((product) => {
           const productId = product._id || product.id;
+          const productUrl = `/products/${getProductUrlParam(product)}`;
 
           return (
             <article className="product-card" key={productId}>
-              <button
-                className="image-button"
-                onClick={() => setActiveProduct(product)}
-              >
+              <Link to={productUrl} className="image-button">
                 <img
                   src={product.images?.[0] || "/placeholder.webp"}
                   alt={product.name}
                 />
-              </button>
+              </Link>
 
               <div className="product-body">
                 <p>{product.brand}</p>
 
-                <h2>{product.name}</h2>
+                <Link to={productUrl}>
+                  <h2>{product.name}</h2>
+                </Link>
 
                 <span>{money(product.price)}</span>
 
                 <div className="card-actions">
-                  <button onClick={() => addToCart(product)}>
+                  <button type="button" onClick={() => addToCart(product)}>
                     <Plus size={18} /> Add
                   </button>
 
                   <button
+                    type="button"
                     className="icon liked"
                     onClick={() => toggleWishlist(productId)}
                   >

@@ -1,23 +1,20 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { useSearchParams } from "react-router";
 import { money } from "../utils/formatters";
+import {
+  getUnitPrice as calcUnitPrice,
+  qualifiesForWholesale,
+} from "../utils/wholesalePricing";
 
 const API_URL =
-import.meta.env.VITE_API_URL || 
-"https://api.mkatoliki.co.ke/api";
-// "http://localhost:8080/api";
+  import.meta.env.VITE_API_URL ||
+  "https://api.mkatoliki.co.ke/api";
+  // "http://localhost:8080/api";
 const WHATSAPP_NUMBER = import.meta.env.VITE_WHATSAPP_NUMBER || "254105380740";
 const ADMIN_PATHS = ["/adminmoscode", "/moscodeadmin"];
 
 export function getUnitPrice(item, quantity = 1) {
-  const retailPrice = Number(item?.price ?? 0);
-  const wholesalePrice = Number(item?.wholesalePrice ?? 0);
-  const minQty = Number(item?.wholesaleMinQty ?? 12);
-
-  if (Number(quantity) > minQty && wholesalePrice > 0) {
-    return wholesalePrice;
-  }
-
-  return retailPrice;
+  return calcUnitPrice(item, quantity);
 }
 
 function getViewFromLocation() {
@@ -29,7 +26,26 @@ function getViewFromLocation() {
     : "shop";
 }
 
+export function slugify(text) {
+  return String(text || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+}
+
+export function getProductUrlParam(product) {
+  const id = String(product?._id || product?.id || "");
+  const shortId = id.slice(-6);
+  const baseSlug = product?.slug || slugify(product?.name);
+
+  if (baseSlug && shortId) return `${baseSlug}-${shortId}`;
+  return baseSlug || id;
+}
+
 export function useShop() {
+  const [searchParams, setSearchParams] = useSearchParams();
+
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -91,7 +107,58 @@ export function useShop() {
     }
   }, [products, filters.maxPrice]);
 
-  // Sync back/forward browser navigation
+  // Sync activeProduct whenever the URL ?product= param changes (or products finish loading)
+  useEffect(() => {
+    const productParam = searchParams.get("product");
+
+    if (!productParam) {
+      setActiveProduct(null);
+      return;
+    }
+
+    if (products.length > 0) {
+      const matched = products.find((p) => {
+        const fullId = String(p._id || p.id || "");
+        const paramValue = getProductUrlParam(p);
+
+        return (
+          paramValue === productParam ||
+          fullId === productParam ||
+          (fullId && productParam.endsWith(`-${fullId.slice(-6)}`))
+        );
+      });
+
+      if (matched) {
+        setActiveProduct(matched);
+      }
+    }
+  }, [searchParams, products]);
+
+  // Select a product and update the URL
+  const selectProduct = useCallback(
+    (product) => {
+      setActiveProduct(product);
+
+      const nextParams = new URLSearchParams(searchParams);
+      if (product) {
+        nextParams.set("product", getProductUrlParam(product));
+      } else {
+        nextParams.delete("product");
+      }
+      setSearchParams(nextParams);
+    },
+    [searchParams, setSearchParams],
+  );
+
+  // Close the active product and clean up the URL
+  const closeProduct = useCallback(() => {
+    setActiveProduct(null);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("product");
+    setSearchParams(nextParams);
+  }, [searchParams, setSearchParams]);
+
+  // Sync back/forward browser navigation for view
   useEffect(() => {
     const handlePopState = () => {
       setView(getViewFromLocation());
@@ -164,7 +231,7 @@ export function useShop() {
     return products.filter((product) => wishlist.includes(product._id));
   }, [products, wishlist]);
 
-  // Memoized Cart Calculations (wholesale applies when quantity > wholesaleMinQty, default 12)
+  // Memoized Cart Calculations
   const { cartTotal, cartCount } = useMemo(() => {
     return cart.reduce(
       (acc, item) => {
@@ -216,7 +283,7 @@ export function useShop() {
     });
   }
 
-function updateQuantity(lineKey, quantity) {
+  function updateQuantity(lineKey, quantity) {
     const nextQty = Number(quantity);
     if (!Number.isFinite(nextQty) || nextQty <= 0) {
       removeFromCart(lineKey);
@@ -287,10 +354,9 @@ function updateQuantity(lineKey, quantity) {
 
     const lines = cart.map((item) => {
       const unitPrice = getUnitPrice(item, item.quantity);
-      const isWholesale =
-        Number(item.quantity) > Number(item.wholesaleMinQty ?? 12) &&
-        Number(item.wholesalePrice) > 0;
-      const skuTag = item.sku || item.variantSku ? ` [${item.sku || item.variantSku}]` : "";
+      const isWholesale = qualifiesForWholesale(item, item.quantity);
+      const skuTag =
+        item.sku || item.variantSku ? ` [${item.sku || item.variantSku}]` : "";
       const tierTag = isWholesale ? " (Wholesale)" : "";
       return `- ${item.quantity} x ${item.name}${skuTag}${item.variantName ? ` (${item.variantName})` : ""}${tierTag}: ${money(unitPrice * item.quantity)}`;
     });
@@ -312,7 +378,6 @@ function updateQuantity(lineKey, quantity) {
     setCart([]);
   }
 
-  // Legacy fallback binding
   if (typeof window !== "undefined") {
     document.logout = logout;
   }
@@ -332,7 +397,8 @@ function updateQuantity(lineKey, quantity) {
     cartTotal,
     cartCount,
     setSession,
-    setActiveProduct,
+    setActiveProduct: selectProduct,
+    closeProduct,
     setView,
     setFilters,
     loadCatalogue,

@@ -2,6 +2,8 @@ import React from "react";
 import { Heart, Plus } from "lucide-react";
 import { money } from "../../utils/formatters";
 import { calculateWholesaleBreakdown } from "../../utils/wholesalePricing";
+import { Link } from "react-router";
+import { getProductUrlParam } from "../../hooks/useShop";
 
 export default function ProductCard({
   product,
@@ -13,15 +15,15 @@ export default function ProductCard({
   const primarySku = product.sku || product.variants?.[0]?.sku;
   const pricing = calculateWholesaleBreakdown(product, 1);
   const bundleCost = pricing.wholesaleUnitPrice * pricing.qualifyingQty;
+  const productUrl = `/products/${getProductUrlParam(product)}`;
 
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs transition hover:shadow-sm sm:rounded-2xl">
-      <button
-        type="button"
-        onClick={() => onSelectProduct(product)}
-        aria-label={"View " + product.name}
-        className="aspect-square w-full overflow-hidden bg-gray-100"
-      >
+      <Link
+  to={productUrl}
+  aria-label={"View " + product.name}
+  className="aspect-square w-full overflow-hidden bg-gray-100"
+>
         <img
           src={product.images?.[0] || "/placeholder.webp"}
           alt={product.name}
@@ -32,7 +34,7 @@ export default function ProductCard({
           }}
           className="h-full w-full object-cover transition duration-300 hover:scale-105"
         />
-      </button>
+      </Link>
 
       <div className="flex flex-1 flex-col justify-between p-2.5 sm:p-4">
         <div className="min-w-0">
@@ -42,13 +44,9 @@ export default function ProductCard({
             </p>
           )}
           <h2 className="mt-0.5 line-clamp-2 text-xs font-semibold text-gray-900 sm:mt-1 sm:text-base">
-            <button
-              type="button"
-              onClick={() => onSelectProduct(product)}
-              className="text-left hover:underline"
-            >
+            <Link to={productUrl} className="text-left hover:underline">
               {product.name}
-            </button>
+            </Link>
           </h2>
         </div>
 
