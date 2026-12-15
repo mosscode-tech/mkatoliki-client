@@ -11,15 +11,15 @@ function getCartItemProductUrl(item, products = []) {
   );
 
   if (matched) {
-    return `/products/${getProductUrlParam(matched)}`;
+    return `/products/${getProductUrlParam(matched)}/`;
   }
 
   const id = String(item.productId || item._id || item.id || "");
   const shortId = id.slice(-6);
   const baseSlug = item.slug || slugify(item.name);
 
-  if (baseSlug && shortId) return `/products/${baseSlug}-${shortId}`;
-  return `/products/${baseSlug || id}`;
+  if (baseSlug && shortId) return `/products/${baseSlug}-${shortId}/`;
+  return `/products/${baseSlug || id}/`;
 }
 
 export default function CartView({

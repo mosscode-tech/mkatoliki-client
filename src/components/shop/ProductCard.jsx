@@ -15,7 +15,7 @@ export default function ProductCard({
   const primarySku = product.sku || product.variants?.[0]?.sku;
   const pricing = calculateWholesaleBreakdown(product, 1);
   const bundleCost = pricing.wholesaleUnitPrice * pricing.qualifyingQty;
-  const productUrl = `/products/${getProductUrlParam(product)}`;
+  const productUrl = `/products/${getProductUrlParam(product)}/`;
 
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs transition hover:shadow-sm sm:rounded-2xl">

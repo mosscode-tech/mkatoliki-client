@@ -92,7 +92,7 @@ export default function ProductView({
 
   const isLiked = wishlist.includes(product._id);
   const pricing = calculateWholesaleBreakdown(product, 1);
-  const canonicalUrl = `${window.location.origin}/products/${getProductUrlParam(product)}`;
+  const canonicalUrl = `${window.location.origin}/products/${getProductUrlParam(product)}/`;
 
   const productSchema = {
     "@context": "https://schema.org/",

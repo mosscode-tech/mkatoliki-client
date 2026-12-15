@@ -45,7 +45,7 @@ export default function WishlistView({
       <section className="product-grid">
         {wishlistProducts.map((product) => {
           const productId = product._id || product.id;
-          const productUrl = `/products/${getProductUrlParam(product)}`;
+          const productUrl = `/products/${getProductUrlParam(product)}/`;
 
           return (
             <article className="product-card" key={productId}>
